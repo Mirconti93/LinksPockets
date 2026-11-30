@@ -1,5 +1,7 @@
 package it.linkspockets.presentation.channel
 
+import androidx.annotation.StringRes
+import it.linkspockets.R
 import androidx.lifecycle.viewModelScope
 import it.linkspockets.domain.model.ChannelAlreadyExistsException
 import it.linkspockets.domain.model.ChannelDraft
@@ -16,16 +18,39 @@ class ChannelViewModel(
     private val addChannel: AddChannelUseCase,
     private val validateChannel: ValidateChannelUseCase,
     private val createDraftFromLink: CreateChannelDraftFromLinkUseCase,
+    private val observeChannels: it.linkspockets.domain.usecase.ObserveChannelsUseCase,
+    private val updateChannel: it.linkspockets.domain.usecase.UpdateChannelUseCase,
+    private val deleteChannel: it.linkspockets.domain.usecase.DeleteChannelUseCase,
 ) : BaseEffectViewModel<ChannelIntent, ChannelState, ChannelEffect>(ChannelState()) {
+    private var observationJob: kotlinx.coroutines.Job? = null
+
+    init { load() }
+
+    private fun load() {
+        observationJob?.cancel()
+        updateState { it.copy(isLoading = true, hasLoadError = false) }
+        observationJob = viewModelScope.launch {
+            try {
+                observeChannels().collect { channels ->
+                    updateState { it.copy(channels = channels, isLoading = false, hasLoadError = false) }
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                updateState { it.copy(isLoading = false, hasLoadError = true) }
+            }
+        }
+    }
+
     override suspend fun onAction(intent: ChannelIntent) {
         when (intent) {
+            ChannelIntent.RetryLoad -> load()
             ChannelIntent.ShowForm -> updateState {
-                if (it.form != null) it else it.copy(form = ChannelFormState())
+                if (it.form != null || it.pendingDeletion != null) it else it.copy(form = ChannelFormState())
             }
             is ChannelIntent.ShowFormForLink -> {
                 val draft = createDraftFromLink(intent.linkUrl)
                 updateState {
-                    if (it.form != null) it else it.copy(form = ChannelFormState(draft = draft, forLink = true))
+                    if (it.form != null || it.pendingDeletion != null) it else it.copy(form = ChannelFormState(draft = draft, forLink = true))
                 }
             }
             ChannelIntent.DismissForm -> updateState {
@@ -35,6 +60,40 @@ class ChannelViewModel(
             is ChannelIntent.UrlChanged -> updateDraft { copy(url = intent.value) }
             is ChannelIntent.CategoryChanged -> updateDraft { copy(categoria = intent.value) }
             ChannelIntent.Save -> save()
+            is ChannelIntent.EditChannel -> updateState {
+                val channel = intent.channel
+                if (it.form != null || it.pendingDeletion != null) it
+                else it.copy(form = ChannelFormState(
+                    editingId = channel.id,
+                    draft = ChannelDraft(channel.nome, channel.url, channel.categoria.orEmpty()),
+                ))
+            }
+            is ChannelIntent.OpenChannel -> emitEffect(ChannelEffect.OpenUrl(intent.channel.url))
+            ChannelIntent.OpenChannelFailed -> emitEffect(ChannelEffect.ShowSnackbar(R.string.error_open_channel))
+            is ChannelIntent.RequestDeletion -> updateState {
+                if (it.form != null || it.pendingDeletion != null) it else it.copy(pendingDeletion = intent.channel)
+            }
+            ChannelIntent.DismissDeletion -> updateState {
+                if (it.isDeleting) it else it.copy(pendingDeletion = null)
+            }
+            ChannelIntent.ConfirmDeletion -> delete()
+        }
+    }
+
+    private fun delete() {
+        val current = state.value
+        val channel = current.pendingDeletion ?: return
+        if (current.isDeleting) return
+        updateState { it.copy(isDeleting = true) }
+        viewModelScope.launch {
+            try {
+                deleteChannel(channel.id)
+                updateState { it.copy(isDeleting = false, pendingDeletion = null) }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                updateState { it.copy(isDeleting = false) }
+                emitEffect(ChannelEffect.ShowSnackbar(R.string.error_delete_channel))
+            }
         }
     }
 
@@ -57,15 +116,16 @@ class ChannelViewModel(
         updateState { it.copy(form = form.copy(isSaving = true, error = null)) }
         viewModelScope.launch {
             try {
-                val saved = addChannel(form.draft)
+                val id = form.editingId
+                val saved = if (id == null) addChannel(form.draft) else updateChannel(id, form.draft)
                 updateState { it.copy(form = null) }
                 emitEffect(ChannelEffect.Saved(saved.nome, form.forLink))
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 val message = when (error) {
-                    is ChannelAlreadyExistsException -> "Esiste già un canale con questo nome."
+                    is ChannelAlreadyExistsException -> R.string.error_duplicate_channel
                     is InvalidChannelException -> error.error.toMessage()
-                    else -> "Impossibile salvare il canale. Riprova."
+                    else -> R.string.error_save_channel
                 }
                 updateState { it.copy(form = form.copy(isSaving = false, error = message)) }
             }
@@ -73,7 +133,8 @@ class ChannelViewModel(
     }
 }
 
-private fun ChannelValidationError.toMessage(): String = when (this) {
-    ChannelValidationError.EMPTY_NAME -> "Inserisci il nome."
-    ChannelValidationError.INVALID_URL -> "Inserisci un URL valido con http:// o https://."
+@StringRes
+private fun ChannelValidationError.toMessage(): Int = when (this) {
+    ChannelValidationError.EMPTY_NAME -> R.string.error_empty_name
+    ChannelValidationError.INVALID_URL -> R.string.error_invalid_url
 }

@@ -18,6 +18,27 @@ class SqlDelightChannelLocalDataSource(
     override fun observeChannels(): Flow<List<Canale>> =
         queries.selectAll().asFlow().mapToList(dispatcher)
 
+    override suspend fun update(id: Long, draft: ChannelDraft): Boolean = withContext(dispatcher) {
+        queries.transactionWithResult {
+            check(queries.existsById(id).executeAsOne() > 0)
+            if (queries.nameExistsExcept(draft.nome, id).executeAsOne() > 0) false
+            else {
+                queries.renameLinkChannels(draft.nome, id)
+                queries.updateCanale(draft.nome, draft.url, draft.categoria.ifEmpty { null }, id)
+                true
+            }
+        }
+    }
+
+    override suspend fun delete(id: Long) {
+        withContext(dispatcher) {
+            queries.transaction {
+                queries.renameLinkChannels("", id)
+                queries.deleteById(id)
+            }
+        }
+    }
+
     override suspend fun insert(draft: ChannelDraft): Boolean = withContext(dispatcher) {
         // Keep the insert and changes() on the same connection in one transaction.
         queries.transactionWithResult {

@@ -31,6 +31,19 @@ class SqlDelightLinkLocalDataSource(
         }
     }
 
+    override suspend fun update(id: Long, draft: LinkDraft) {
+        withContext(dispatcher) {
+            queries.transaction {
+                check(queries.existsById(id).executeAsOne() > 0)
+                queries.updateLink(draft.nome, draft.url, draft.canale, id)
+                queries.deleteCategories(id)
+                draft.categorie.forEachIndexed { index, category ->
+                    queries.insertCategory(id, category, index.toLong())
+                }
+            }
+        }
+    }
+
     override suspend fun delete(id: Long) {
         withContext(dispatcher) {
             queries.transaction {

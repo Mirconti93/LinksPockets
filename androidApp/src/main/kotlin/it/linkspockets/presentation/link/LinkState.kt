@@ -1,5 +1,6 @@
 package it.linkspockets.presentation.link
 
+import androidx.annotation.StringRes
 import it.linkspockets.domain.model.ChannelEntry
 import it.linkspockets.domain.model.LinkDraft
 import it.linkspockets.domain.model.LinkEntry
@@ -14,11 +15,34 @@ data class LinkState(
     val channels: List<ChannelEntry> = emptyList(),
     val isLoadingChannels: Boolean = true,
     val hasChannelLoadError: Boolean = false,
-)
+    val searchQuery: String = "",
+    val selectedCategories: Set<String> = emptySet(),
+    val categoryFilterDraft: Set<String>? = null,
+) {
+    val visibleLinks: List<LinkEntry>
+        get() {
+            val query = searchQuery.trim()
+            return links.filter { link ->
+                val matchesQuery = query.isEmpty() ||
+                    link.nome.contains(query, ignoreCase = true) ||
+                    link.url.contains(query, ignoreCase = true) ||
+                    link.canale.contains(query, ignoreCase = true) ||
+                    link.categorie.any { it.contains(query, ignoreCase = true) }
+                val matchesCategories = selectedCategories.isEmpty() ||
+                    link.categorie.any { it in selectedCategories }
+                matchesQuery && matchesCategories
+            }
+        }
+
+    val availableCategories: List<String>
+        get() = (links.flatMap { it.categorie } + selectedCategories + categoryFilterDraft.orEmpty())
+            .distinct().sorted()
+}
 
 data class LinkFormState(
+    val editingId: Long? = null,
     val draft: LinkDraft = LinkDraft(),
     val categoriesInput: String = "",
     val isSaving: Boolean = false,
-    val error: String? = null,
+    @param:StringRes val error: Int? = null,
 )

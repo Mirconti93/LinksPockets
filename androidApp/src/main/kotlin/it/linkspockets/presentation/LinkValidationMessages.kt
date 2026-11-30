@@ -1,9 +1,12 @@
 package it.linkspockets.presentation
 
+import androidx.annotation.StringRes
+import it.linkspockets.R
 import it.linkspockets.domain.model.LinkValidationError
 
-internal fun LinkValidationError.toMessage(): String = when (this) {
-    LinkValidationError.EMPTY_NAME -> "Inserisci il nome."
-    LinkValidationError.INVALID_URL -> "Inserisci un URL valido con http:// o https://."
-    LinkValidationError.EMPTY_CATEGORY -> "Inserisci almeno una categoria."
+@StringRes
+internal fun LinkValidationError.toMessage(): Int = when (this) {
+    LinkValidationError.EMPTY_NAME -> R.string.error_empty_name
+    LinkValidationError.INVALID_URL -> R.string.error_invalid_url
+    LinkValidationError.EMPTY_CATEGORY -> R.string.error_empty_category
 }

@@ -71,6 +71,8 @@ class ChannelUseCasesTest {
         override fun observeChannels(): Flow<List<ChannelEntry>> = channels
         val added = mutableListOf<ChannelDraft>()
         var inserted = true
+        override suspend fun update(id: Long, draft: ChannelDraft): Boolean = error("Unused")
+        override suspend fun delete(id: Long): Unit = error("Unused")
         override suspend fun add(draft: ChannelDraft): Boolean {
             added += draft
             return inserted

@@ -8,4 +8,5 @@ interface LinkRepository {
     fun observeLinks(): Flow<List<LinkEntry>>
     suspend fun add(draft: LinkDraft)
     suspend fun delete(id: Long)
+    suspend fun update(id: Long, draft: LinkDraft)
 }

@@ -68,6 +68,7 @@ class LinkUseCasesTest {
         override suspend fun add(draft: LinkDraft) {
             addedDrafts += draft
         }
+        override suspend fun update(id: Long, draft: LinkDraft): Unit = error("Unused")
         override suspend fun delete(id: Long) {
             deletedIds += id
         }

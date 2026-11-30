@@ -1,5 +1,7 @@
 package it.linkspockets.presentation.channel
 
+import it.linkspockets.R
+
 import androidx.lifecycle.ViewModelStore
 import it.linkspockets.domain.model.ChannelDraft
 import it.linkspockets.domain.model.ChannelEntry
@@ -44,11 +46,29 @@ class ChannelViewModelTest {
     }
 
     @Test
+    fun observesChannelListAndRetriesAfterLoadFailureWithoutLosingForm() = runTest(dispatcher) {
+        repository.failLoad = true
+        val viewModel = createViewModel()
+        runCurrent()
+        assertTrue(viewModel.state.value.hasLoadError)
+        fillForm(viewModel)
+        val draft = viewModel.state.value.form?.draft
+        repository.failLoad = false
+        viewModel.act(ChannelIntent.RetryLoad)
+        repository.channels.value = listOf(ChannelEntry(1, "Kotlin", "https://kotlinlang.org", null))
+        runCurrent()
+        assertEquals("Kotlin", viewModel.state.value.channels.single().nome)
+        assertFalse(viewModel.state.value.isLoading)
+        assertFalse(viewModel.state.value.hasLoadError)
+        assertEquals(draft, viewModel.state.value.form?.draft)
+    }
+
+    @Test
     fun invalidInputsShowErrorWithoutSavingAndEditingClearsError() = runTest(dispatcher) {
         val viewModel = createViewModel()
         viewModel.act(ChannelIntent.ShowForm)
         viewModel.act(ChannelIntent.Save)
-        assertEquals("Inserisci il nome.", viewModel.state.value.form?.error)
+        assertEquals(R.string.error_empty_name, viewModel.state.value.form?.error)
         viewModel.act(ChannelIntent.NameChanged("Kotlin"))
         assertNull(viewModel.state.value.form?.error)
         viewModel.act(ChannelIntent.UrlChanged("example.com"))
@@ -99,7 +119,7 @@ class ChannelViewModelTest {
         val form = assertNotNull(viewModel.state.value.form)
         assertEquals(draft, form.draft)
         assertFalse(form.isSaving)
-        assertEquals("Esiste già un canale con questo nome.", form.error)
+        assertEquals(R.string.error_duplicate_channel, form.error)
         repository.inserted = true
         viewModel.act(ChannelIntent.NameChanged("Another channel"))
         assertNull(viewModel.state.value.form?.error)
@@ -117,7 +137,7 @@ class ChannelViewModelTest {
         val form = assertNotNull(viewModel.state.value.form)
         assertEquals(draft, form.draft)
         assertFalse(form.isSaving)
-        assertEquals("Impossibile salvare il canale. Riprova.", form.error)
+        assertEquals(R.string.error_save_channel, form.error)
         repository.fail = false
         viewModel.act(ChannelIntent.Save)
         assertNull(viewModel.state.value.form)
@@ -201,9 +221,60 @@ class ChannelViewModelTest {
         dispatcher.scheduler.runCurrent()
     }
 
+    @Test
+    fun editKeepsIdHandlesDuplicateAndRetries() = runTest(dispatcher) {
+        val vm = createViewModel()
+        val channel = ChannelEntry(42, "Original", "https://example.com", "Dev")
+        vm.act(ChannelIntent.EditChannel(channel))
+        assertEquals(42L, vm.state.value.form?.editingId)
+        assertEquals(ChannelDraft(channel.nome, channel.url, "Dev"), vm.state.value.form?.draft)
+        vm.act(ChannelIntent.NameChanged(" Updated "))
+        repository.inserted = false
+        vm.act(ChannelIntent.Save)
+        assertEquals(R.string.error_duplicate_channel, vm.state.value.form?.error)
+        repository.inserted = true
+        repository.gate = CompletableDeferred()
+        vm.act(ChannelIntent.Save)
+        vm.act(ChannelIntent.Save)
+        vm.act(ChannelIntent.DismissForm)
+        assertTrue(vm.state.value.form?.isSaving == true)
+        repository.gate?.complete(Unit)
+        runCurrent()
+        assertNull(vm.state.value.form)
+        assertEquals(42L, repository.updated.single().first)
+        assertEquals("Updated", repository.updated.single().second.nome)
+        assertTrue(repository.added.isEmpty())
+    }
+
+    @Test
+    fun opensChannelAndDeletesWithRetryAndDuplicateTapGuard() = runTest(dispatcher) {
+        val vm = createViewModel()
+        val channel = ChannelEntry(42, "Original", "https://example.com", null)
+        vm.act(ChannelIntent.OpenChannel(channel))
+        assertEquals(ChannelEffect.OpenUrl(channel.url), vm.effect.first())
+        vm.act(ChannelIntent.OpenChannelFailed)
+        assertEquals(ChannelEffect.ShowSnackbar(R.string.error_open_channel), vm.effect.first())
+        vm.act(ChannelIntent.RequestDeletion(channel))
+        repository.fail = true
+        vm.act(ChannelIntent.ConfirmDeletion)
+        assertFalse(vm.state.value.isDeleting)
+        assertEquals(channel, vm.state.value.pendingDeletion)
+        assertEquals(ChannelEffect.ShowSnackbar(R.string.error_delete_channel), vm.effect.first())
+        repository.fail = false
+        repository.gate = CompletableDeferred()
+        vm.act(ChannelIntent.ConfirmDeletion)
+        vm.act(ChannelIntent.ConfirmDeletion)
+        vm.act(ChannelIntent.DismissDeletion)
+        assertTrue(vm.state.value.isDeleting)
+        repository.gate?.complete(Unit)
+        runCurrent()
+        assertNull(vm.state.value.pendingDeletion)
+        assertEquals(listOf(42L), repository.deleted)
+    }
+
     private fun createViewModel(): ChannelViewModel {
         val validate = ValidateChannelUseCase()
-        return ChannelViewModel(AddChannelUseCase(repository, validate), validate, CreateChannelDraftFromLinkUseCase()).also {
+        return ChannelViewModel(AddChannelUseCase(repository, validate), validate, CreateChannelDraftFromLinkUseCase(), it.linkspockets.domain.usecase.ObserveChannelsUseCase(repository), it.linkspockets.domain.usecase.UpdateChannelUseCase(repository, validate), it.linkspockets.domain.usecase.DeleteChannelUseCase(repository)).also {
             store.put("channel", it)
         }
     }
@@ -215,12 +286,30 @@ class ChannelViewModelTest {
     }
 
     private class FakeChannelRepository : ChannelRepository {
-        override fun observeChannels(): Flow<List<ChannelEntry>> = flowOf(emptyList())
+        val channels = kotlinx.coroutines.flow.MutableStateFlow<List<ChannelEntry>>(emptyList())
+        var failLoad = false
+        override fun observeChannels(): Flow<List<ChannelEntry>> = kotlinx.coroutines.flow.flow {
+            if (failLoad) error("load")
+            channels.collect { emit(it) }
+        }
         val added = mutableListOf<ChannelDraft>()
         var calls = 0
         var inserted = true
         var fail = false
         var gate: CompletableDeferred<Unit>? = null
+        val updated = mutableListOf<Pair<Long, ChannelDraft>>()
+        val deleted = mutableListOf<Long>()
+        override suspend fun update(id: Long, draft: ChannelDraft): Boolean {
+            gate?.await()
+            if (fail) error("Update failed")
+            if (inserted) updated += id to draft
+            return inserted
+        }
+        override suspend fun delete(id: Long) {
+            gate?.await()
+            if (fail) error("Delete failed")
+            deleted += id
+        }
         override suspend fun add(draft: ChannelDraft): Boolean {
             calls++
             gate?.await()

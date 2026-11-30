@@ -1,5 +1,6 @@
 package it.linkspockets.presentation.settings
 
+import androidx.annotation.StringRes
 import it.linkspockets.domain.model.AppTheme
 
 data class SettingsState(
@@ -8,7 +9,7 @@ data class SettingsState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val hasLoadError: Boolean = false,
-    val error: String? = null,
+    @param:StringRes val error: Int? = null,
 )
 
 sealed interface SettingsIntent {

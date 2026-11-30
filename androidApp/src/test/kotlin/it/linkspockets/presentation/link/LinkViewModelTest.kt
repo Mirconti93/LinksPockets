@@ -1,5 +1,7 @@
 package it.linkspockets.presentation.link
 
+import it.linkspockets.R
+
 import androidx.lifecycle.ViewModelStore
 import it.linkspockets.domain.model.ChannelDraft
 import it.linkspockets.domain.model.ChannelEntry
@@ -197,7 +199,7 @@ class LinkViewModelTest {
         assertFalse(viewModel.state.value.isDeleting)
         assertEquals(link, viewModel.state.value.pendingDeletion)
         assertEquals(
-            LinkEffect.ShowSnackbar("Impossibile eliminare il link."),
+            LinkEffect.ShowSnackbar(R.string.error_delete_link),
             viewModel.effect.first(),
         )
     }
@@ -213,7 +215,7 @@ class LinkViewModelTest {
         assertFalse(nextEffect.isCompleted)
         viewModel.onIntent(LinkIntent.OpenLinkFailed)
         runCurrent()
-        assertEquals(LinkEffect.ShowSnackbar("Impossibile aprire il link."), nextEffect.await())
+        assertEquals(LinkEffect.ShowSnackbar(R.string.error_open_link), nextEffect.await())
     }
 
     @Test
@@ -300,11 +302,181 @@ class LinkViewModelTest {
         dispatcher.scheduler.runCurrent()
     }
 
+    @Test
+    fun editPrefillsAndRetriesWithoutInsertingOrChangingId() = runTest(dispatcher) {
+        val vm = createViewModel()
+        vm.onIntent(LinkIntent.EditLink(link))
+        assertEquals(link.id, vm.state.value.form?.editingId)
+        assertEquals(link.nome, vm.state.value.form?.draft?.nome)
+        assertEquals(link.categorie.joinToString(", "), vm.state.value.form?.categoriesInput)
+        vm.onIntent(LinkIntent.NameChanged(" Updated "))
+        repository.failAdd = true
+        vm.onIntent(LinkIntent.SaveLink)
+        assertNotNull(vm.state.value.form?.error)
+        assertEquals(" Updated ", vm.state.value.form?.draft?.nome)
+        repository.failAdd = false
+        repository.addGate = CompletableDeferred()
+        vm.onIntent(LinkIntent.SaveLink)
+        vm.onIntent(LinkIntent.SaveLink)
+        vm.onIntent(LinkIntent.DismissAddForm)
+        assertTrue(vm.state.value.form?.isSaving == true)
+        repository.addGate?.complete(Unit)
+        runCurrent()
+        assertNull(vm.state.value.form)
+        assertEquals(link.id, repository.updated.single().first)
+        assertEquals("Updated", repository.updated.single().second.nome)
+        assertTrue(repository.added.isEmpty())
+    }
+
+    @Test
+    fun searchMatchesAllFieldsIgnoringCaseAndWhitespaceWithoutChangingSourceList() = runTest(dispatcher) {
+        val second = LinkEntry(2, "Compose", "https://example.com/ui", "Blog", listOf("Design"))
+        repository.links.value = listOf(link, second)
+        val vm = createViewModel()
+        runCurrent()
+        for (query in listOf(" KOTLIN ", "kotlinlang", "web", "dev")) {
+            vm.onIntent(LinkIntent.SearchChanged(query))
+            assertEquals(listOf(link), vm.state.value.visibleLinks)
+        }
+        vm.onIntent(LinkIntent.SearchChanged("missing"))
+        assertTrue(vm.state.value.visibleLinks.isEmpty())
+        assertEquals(listOf(link, second), vm.state.value.links)
+        vm.onIntent(LinkIntent.SearchChanged("  "))
+        assertEquals(listOf(link, second), vm.state.value.visibleLinks)
+    }
+
+    @Test
+    fun categoryFilterUsesAnySelectedCategoryAndCombinesWithSearch() = runTest(dispatcher) {
+        val second = LinkEntry(2, "Compose", "https://example.com", "Blog", listOf("UI", "Dev"))
+        val third = LinkEntry(3, "News", "https://news.example.com", "", listOf("Reading"))
+        repository.links.value = listOf(link, second, third)
+        val vm = createViewModel()
+        runCurrent()
+        assertEquals(listOf("Dev", "Reading", "UI"), vm.state.value.availableCategories)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Dev"))
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Reading"))
+        // Draft changes do not affect the displayed list before Apply.
+        assertTrue(vm.state.value.selectedCategories.isEmpty())
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        assertEquals(listOf(link, second, third), vm.state.value.visibleLinks)
+        vm.onIntent(LinkIntent.SearchChanged("compose"))
+        assertEquals(listOf(second), vm.state.value.visibleLinks)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ClearCategoryFilterDraft)
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Reading"))
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        assertTrue(vm.state.value.visibleLinks.isEmpty())
+        vm.onIntent(LinkIntent.ClearSearchAndFilters)
+        assertEquals(listOf(link, second, third), vm.state.value.visibleLinks)
+    }
+
+    @Test
+    fun cancelRestoresAppliedFilterAndResetIsAppliedOnlyOnConfirmation() = runTest(dispatcher) {
+        repository.links.value = listOf(link)
+        val vm = createViewModel()
+        runCurrent()
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Unknown"))
+        assertEquals(emptySet(), vm.state.value.categoryFilterDraft)
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Dev"))
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        assertEquals(setOf("Dev"), vm.state.value.categoryFilterDraft)
+        vm.onIntent(LinkIntent.ClearCategoryFilterDraft)
+        vm.onIntent(LinkIntent.DismissCategoryFilter)
+        assertEquals(setOf("Dev"), vm.state.value.selectedCategories)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ClearCategoryFilterDraft)
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        assertTrue(vm.state.value.selectedCategories.isEmpty())
+    }
+
+    @Test
+    fun filtersStayAppliedToLiveUpdatesAndRetryWithoutLosingSearch() = runTest(dispatcher) {
+        repository.links.value = listOf(link)
+        val vm = createViewModel()
+        runCurrent()
+        vm.onIntent(LinkIntent.SearchChanged("kotlin"))
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Dev"))
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        repository.links.value = listOf(link.copy(categorie = listOf("UI")))
+        runCurrent()
+        assertTrue(vm.state.value.visibleLinks.isEmpty())
+        // A category no longer used by a link is still available to unselect.
+        assertEquals(listOf("Dev", "UI"), vm.state.value.availableCategories)
+        repository.links.value = listOf(link)
+        vm.onIntent(LinkIntent.RetryLoad)
+        assertEquals("kotlin", vm.state.value.searchQuery)
+        assertEquals(setOf("Dev"), vm.state.value.selectedCategories)
+        assertEquals(listOf(link), vm.state.value.visibleLinks)
+    }
+
+    @Test
+    fun filterDialogDoesNotOverlapWithAddEditOrDeleteDialogs() = runTest(dispatcher) {
+        val vm = createViewModel()
+        runCurrent()
+        vm.onIntent(LinkIntent.ShowAddForm)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        assertNull(vm.state.value.categoryFilterDraft)
+        vm.onIntent(LinkIntent.DismissAddForm)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ShowAddForm)
+        vm.onIntent(LinkIntent.EditLink(link))
+        vm.onIntent(LinkIntent.RequestDeletion(link))
+        assertNull(vm.state.value.form)
+        assertNull(vm.state.value.pendingDeletion)
+        vm.onIntent(LinkIntent.DismissCategoryFilter)
+        vm.onIntent(LinkIntent.RequestDeletion(link))
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        assertNull(vm.state.value.categoryFilterDraft)
+    }
+
+    @Test
+    fun categoryCardFilterReplacesPreviousSelectionClearsSearchAndClosesDraft() = runTest(dispatcher) {
+        val second = LinkEntry(2, "Compose", "https://example.com", "Blog", listOf("UI"))
+        repository.links.value = listOf(link, second)
+        val vm = createViewModel()
+        runCurrent()
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Dev"))
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        vm.onIntent(LinkIntent.SearchChanged("kotlin"))
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.FilterByCategory("UI"))
+        assertEquals(setOf("UI"), vm.state.value.selectedCategories)
+        assertEquals("", vm.state.value.searchQuery)
+        assertNull(vm.state.value.categoryFilterDraft)
+        assertEquals(listOf(second), vm.state.value.visibleLinks)
+        assertEquals(listOf(link, second), vm.state.value.links)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        assertEquals(setOf("UI"), vm.state.value.categoryFilterDraft)
+    }
+
+    @Test
+    fun categoryCardWithoutLinksKeepsFilterAndMatchesFutureUpdates() = runTest(dispatcher) {
+        val vm = createViewModel()
+        runCurrent()
+        vm.onIntent(LinkIntent.FilterByCategory("Unused"))
+        assertEquals(setOf("Unused"), vm.state.value.selectedCategories)
+        assertEquals(listOf("Unused"), vm.state.value.availableCategories)
+        assertTrue(vm.state.value.visibleLinks.isEmpty())
+        val matching = link.copy(categorie = listOf("Unused"))
+        repository.links.value = listOf(link, matching.copy(id = 2))
+        runCurrent()
+        assertEquals(listOf(2L), vm.state.value.visibleLinks.map { it.id })
+        vm.onIntent(LinkIntent.FilterByCategory("Dev"))
+        assertEquals(setOf("Dev"), vm.state.value.selectedCategories)
+        assertEquals(listOf(link), vm.state.value.visibleLinks)
+    }
+
     private fun createViewModel(): LinkViewModel {
         val validate = ValidateLinkUseCase()
         val viewModel = LinkViewModel(
             ObserveLinksUseCase(repository), AddLinkUseCase(repository, validate),
             DeleteLinkUseCase(repository), validate, ObserveChannelsUseCase(channelRepository),
+            it.linkspockets.domain.usecase.UpdateLinkUseCase(repository, validate),
         )
         store.put("links", viewModel)
         return viewModel
@@ -326,6 +498,8 @@ class LinkViewModelTest {
             emitAll(channels)
         }
         override suspend fun add(draft: ChannelDraft): Boolean = true
+        override suspend fun update(id: Long, draft: ChannelDraft): Boolean = error("Unused")
+        override suspend fun delete(id: Long): Unit = error("Unused")
     }
 
     private class FakeLinkRepository : LinkRepository {
@@ -351,6 +525,13 @@ class LinkViewModelTest {
             if (failAdd) error("Insert failed")
             added += draft
             links.value = listOf(LinkEntry(addCalls.toLong(), draft.nome, draft.url, draft.canale, draft.categorie)) + links.value
+        }
+
+        val updated = mutableListOf<Pair<Long, LinkDraft>>()
+        override suspend fun update(id: Long, draft: LinkDraft) {
+            addGate?.await()
+            if (failAdd) error("Update failed")
+            updated += id to draft
         }
 
         override suspend fun delete(id: Long) {

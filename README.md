@@ -151,8 +151,91 @@ scelto dal menu, mantenendo compatibili i link esistenti. Il form Android
 normalizzando gli spazi e salvando la categoria vuota come NULL. I duplicati
 mostrano un errore senza modificare il canale esistente. Durante il salvataggio
 sono bloccati tap ripetuti, modifiche e chiusura del form; in caso di errore gli
-input sono conservati per la correzione o il retry. Non sono ancora presenti
-una schermata lista dedicata, modifica o eliminazione dei canali nella UI.
+input sono conservati per la correzione o il retry.
+
+Le card di link e canali sono interamente cliccabili per aprire il rispettivo
+URL nel browser. In basso a destra, la matita (a sinistra del cestino) apre il
+form precompilato; il cestino richiede conferma prima di eliminare. I pulsanti
+hanno descrizioni di accessibilità nelle risorse stringa e non attivano il tap
+della card. La modifica mantiene l'ID originale e aggiorna in transazione anche
+le categorie del link. La rinomina di un canale aggiorna i nomi nei link associati;
+la sua eliminazione conserva i link, svuotandone il campo canale (come indicato
+nella conferma). I nomi canale duplicati sono rifiutati senza aggiornamenti parziali.
+Le operazioni di modifica/eliminazione non richiedono cambiamenti allo schema.
+
+### Navigazione Android
+
+La barra inferiore contiene tre tab: **Link**, **Canali**, **Categorie**.
+Ogni tab ha una schermata dedicata, un ViewModel MVI e il proprio FAB
+(**+ Link**, **+ Canale**, **+ Categoria**). La selezione del tab sopravvive
+alla ricreazione dell'Activity; liste e form restano nei rispettivi ViewModel
+quando si cambia tab. L'aggiunta canale non è più nella barra superiore;
+resta disponibile anche all'interno del form link, con un ViewModel del form
+separato per non confondere gli effetti di selezione con quelli del tab Canali.
+Gli screen sono `presentation/link/LinkScreen.kt`, `presentation/channel/ChannelScreen.kt`
+e `presentation/category/CategoryScreen.kt` dentro `androidApp/src/main/kotlin/it/linkspockets/`.
+
+La navigazione usa **AndroidX Navigation 3 1.0.0** (`navigation3-runtime` e
+`navigation3-ui`) solo nel modulo Android. `presentation/navigation/AppNavigation.kt`
+definisce le destinazioni `AppDestination` serializzabili (`NavKey`) e il back stack
+salvato con `rememberNavBackStack`; `App.kt` registra le entry e le visualizza con
+`NavDisplay`. La barra inferiore deriva la selezione dal back stack, senza un
+indice di tab separato. La selezione delle tab non accumula duplicati: Link è
+la radice e Indietro da Canali/Categorie torna a Link; da Link il sistema gestisce
+l'uscita dall'Activity. Categoria → Link applica il filtro MVI e naviga alla radice.
+Le entry delle tre tab mantengono il proprio `SaveableStateHolder` anche quando
+non sono visualizzate, conservando per esempio lo scroll. I ViewModel restano
+intenzionalmente nello scope dell'Activity per condividere filtri e form fra le tab;
+non sono ricreati a ogni navigazione. Le finestre di form e impostazioni restano
+`AlertDialog`, non destinazioni del back stack.
+
+Navigation 3 risolve su Android dipendenze Activity 1.12.0 e Lifecycle 2.10.0.
+L'app usa `compileSdk 36`, necessario per queste dipendenze; `targetSdk 35`,
+`minSdk 24` e i moduli condiviso/iOS restano invariati. Le chiavi usano il plugin
+Kotlin Serialization della stessa versione Kotlin già presente.
+
+Il catalogo categorie usa `Categoria.sq`: la migrazione **`4.sqm` (schema v5)**
+crea `categoria(nome)` e copia i nomi già usati da link e canali, senza cambiare
+i dati originali. La lista osservata unisce il catalogo alle associazioni correnti,
+così anche le categorie inserite dai form link/canale compaiono subito.
+Il FAB consente di salvare categorie autonome, con nome obbligatorio,
+normalizzato tramite trim e univoco (case-sensitive), errori recuperabili e
+protezione dai salvataggi duplicati. I form link/canale mantengono gli attuali
+campi testuali per assegnare le categorie.
+
+Ogni categoria ha un colore scelto da una palette predefinita: grigio, rosso,
+arancione, giallo, verde, verde acqua, blu e viola. Il form **+ Categoria**
+consente di sceglierlo. Toccando una card nel tab Categorie si passa al tab Link
+con la categoria selezionata come unico filtro, azzerando la ricerca precedente.
+La matita permette invece di modificare il colore senza rinominare la categoria.
+Le card usano il colore associato come
+sfondo, senza campione né nome del colore, con nome e icona matita in contrasto
+bianco/nero. Il pulsante matita a destra, allineato verticalmente al nome, apre il form di modifica.
+I nomi dei colori restano visibili nel selettore del form. La selezione è
+salvata solo con **Salva**; annullamento ed errori non perdono i dati precedenti.
+La migrazione **`5.sqm` (schema v6)** aggiunge `categoria.colore` con valore
+predefinito `GRAY`, preservando nomi, link e canali. Anche le categorie presenti
+solo nei campi di link/canali possono ricevere un colore e vengono materializzate
+nel catalogo. Il dominio usa `CategoryEntry` e `CategoryColor` (chiavi stabili);
+colori e nomi della palette Android sono risorse in `values/colors.xml` e
+`values/strings.xml`. Nelle card link/canale le categorie sono badge con lo
+sfondo del colore corrispondente e testo bianco o nero, scelto per il contrasto.
+I badge vanno a capo e non intercettano il tap della card; il colore si aggiorna
+quando cambia nel catalogo. Il grigio è usato per categorie prive di colore o
+finché il catalogo non è caricato. `App.kt` condivide i colori osservati dal
+`CategoryViewModel` con le due schermate, senza duplicare la persistenza.
+Nei form l'assegnazione delle categorie rimane testuale.
+
+Nel tab Link, una barra di ricerca sopra la lista filtra immediatamente per nome,
+URL, canale e categorie (senza distinguere maiuscole/minuscole e ignorando gli
+spazi esterni). Il pulsante filtro accanto apre un dialog con selezione multipla
+delle categorie presenti nei link; più categorie sono combinate in OR e il
+filtro categoria è combinato in AND con la ricerca. Le modifiche nel dialog sono
+applicate solo con **Applica**; **Annulla** conserva il filtro precedente.
+Il badge sul pulsante mostra il numero di categorie selezionate. In assenza di
+risultati si può azzerare ricerca e filtri. `LinkState` conserva query, selezione
+e bozza del dialog e deriva la lista visibile senza modificare i dati salvati;
+i filtri restano attivi durante aggiornamenti della lista, retry e cambio tab.
 
 Il menu del form link osserva i canali salvati e si aggiorna automaticamente;
 caricamento ed errori hanno uno stato dedicato e un retry che conserva il form.
@@ -242,7 +325,7 @@ Gli errori conservano il form o la conferma di eliminazione e consentono il retr
 
 ## Build e avvio Android
 
-Requisiti: JDK **17**, Android SDK 35 e Android Studio. Impostare JDK 17 come
+Requisiti: JDK **17**, Android SDK 36 (e SDK 35 per il modulo condiviso) e Android Studio. Impostare JDK 17 come
 Gradle JDK: Gradle 8.11.1 non è compatibile con JDK 25.
 
 1. Aprire la cartella principale in Android Studio.

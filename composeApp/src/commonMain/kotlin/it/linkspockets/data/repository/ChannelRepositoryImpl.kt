@@ -13,4 +13,6 @@ class ChannelRepositoryImpl(private val dataSource: ChannelLocalDataSource) : Ch
     }
 
     override suspend fun add(draft: ChannelDraft): Boolean = dataSource.insert(draft)
+    override suspend fun update(id: Long, draft: ChannelDraft): Boolean = dataSource.update(id, draft)
+    override suspend fun delete(id: Long) = dataSource.delete(id)
 }

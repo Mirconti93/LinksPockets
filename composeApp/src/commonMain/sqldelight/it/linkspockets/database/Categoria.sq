@@ -1,0 +1,25 @@
+CREATE TABLE categoria (
+    nome TEXT NOT NULL PRIMARY KEY CHECK (length(trim(nome)) > 0),
+    colore TEXT NOT NULL DEFAULT 'GRAY'
+);
+
+selectCategories:
+SELECT names.nome, coalesce(categoria.colore, 'GRAY') AS colore
+FROM (
+    SELECT nome FROM categoria
+    UNION
+    SELECT categoria AS nome FROM link_categoria
+    UNION
+    SELECT categoria AS nome FROM canale WHERE categoria IS NOT NULL AND length(trim(categoria)) > 0
+) AS names
+LEFT JOIN categoria ON categoria.nome = names.nome
+ORDER BY names.nome;
+
+insertIfAbsent:
+INSERT OR IGNORE INTO categoria(nome, colore) VALUES (?, ?);
+
+updateColor:
+UPDATE categoria SET colore = ? WHERE nome = ?;
+
+insertedRowCount:
+SELECT changes();

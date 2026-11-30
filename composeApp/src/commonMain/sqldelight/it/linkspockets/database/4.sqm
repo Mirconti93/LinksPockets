@@ -1,0 +1,9 @@
+CREATE TABLE categoria (
+    nome TEXT NOT NULL PRIMARY KEY CHECK (length(trim(nome)) > 0)
+);
+
+INSERT OR IGNORE INTO categoria(nome)
+SELECT categoria FROM link_categoria;
+
+INSERT OR IGNORE INTO categoria(nome)
+SELECT categoria FROM canale WHERE categoria IS NOT NULL AND length(trim(categoria)) > 0;

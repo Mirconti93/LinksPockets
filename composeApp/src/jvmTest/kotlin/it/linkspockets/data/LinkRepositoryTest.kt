@@ -94,7 +94,7 @@ class LinkRepositoryTest {
                 VALUES (42, 'Kotlin', 'https://kotlinlang.org', 'Web', 'Dev')
             """.trimIndent(), 0)
 
-            assertEquals(4L, LinksDatabase.Schema.version)
+            assertEquals(6L, LinksDatabase.Schema.version)
             LinksDatabase.Schema.migrate(driver, 1, LinksDatabase.Schema.version)
 
             val observeLinks = application.koin.get<ObserveLinksUseCase>()

@@ -1,5 +1,7 @@
 package it.linkspockets.di
 
+import it.linkspockets.domain.repository.CategoryRepository
+import it.linkspockets.data.repository.CategoryRepositoryImpl
 import it.linkspockets.data.datasource.ChannelLocalDataSource
 import it.linkspockets.data.datasource.SqlDelightChannelLocalDataSource
 import it.linkspockets.data.repository.ChannelRepositoryImpl
@@ -27,4 +29,7 @@ val dataModule = module {
         SqlDelightChannelLocalDataSource(get(), get(databaseDispatcherQualifier))
     }
     single<ChannelRepository> { ChannelRepositoryImpl(get()) }
+    single<CategoryRepository> {
+        CategoryRepositoryImpl(get(), get(databaseDispatcherQualifier))
+    }
 }

@@ -32,3 +32,9 @@ VALUES (?, ?, ?);
 
 deleteById:
 DELETE FROM link WHERE id = ?;
+
+updateLink:
+UPDATE link SET nome = ?, url = ?, canale = ? WHERE id = ?;
+
+existsById:
+SELECT count(*) FROM link WHERE id = ?;

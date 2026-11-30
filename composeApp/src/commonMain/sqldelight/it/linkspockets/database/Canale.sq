@@ -21,3 +21,15 @@ VALUES (?, ?, ?);
 
 insertedRowCount:
 SELECT changes();
+
+nameExistsExcept:
+SELECT count(*) FROM canale WHERE nome = ? AND id != ?;
+
+existsById:
+SELECT count(*) FROM canale WHERE id = ?;
+
+updateCanale:
+UPDATE canale SET nome = ?, url = ?, categoria = ? WHERE id = ?;
+
+renameLinkChannels:
+UPDATE link SET canale = ? WHERE canale = (SELECT nome FROM canale WHERE id = ?);

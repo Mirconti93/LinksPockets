@@ -10,6 +10,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import it.linkspockets.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -17,7 +19,7 @@ import androidx.compose.ui.unit.dp
 fun AddChannelDialog(form: ChannelFormState, onIntent: (ChannelIntent) -> Unit) {
     AlertDialog(
         onDismissRequest = { onIntent(ChannelIntent.DismissForm) },
-        title = { Text("Nuovo canale") },
+        title = { Text(stringResource(if (form.editingId == null) R.string.new_channel else R.string.edit_channel)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -26,29 +28,29 @@ fun AddChannelDialog(form: ChannelFormState, onIntent: (ChannelIntent) -> Unit) 
                 OutlinedTextField(
                     value = form.draft.nome,
                     onValueChange = { onIntent(ChannelIntent.NameChanged(it)) },
-                    label = { Text("Nome") }, singleLine = true, enabled = !form.isSaving,
+                    label = { Text(stringResource(R.string.field_name)) }, singleLine = true, enabled = !form.isSaving,
                 )
                 OutlinedTextField(
                     value = form.draft.url,
                     onValueChange = { onIntent(ChannelIntent.UrlChanged(it)) },
-                    label = { Text("URL (https://…)") }, singleLine = true, enabled = !form.isSaving,
+                    label = { Text(stringResource(R.string.field_url)) }, singleLine = true, enabled = !form.isSaving,
                 )
                 OutlinedTextField(
                     value = form.draft.categoria,
                     onValueChange = { onIntent(ChannelIntent.CategoryChanged(it)) },
-                    label = { Text("Categoria (facoltativa)") }, singleLine = true, enabled = !form.isSaving,
+                    label = { Text(stringResource(R.string.field_category_optional)) }, singleLine = true, enabled = !form.isSaving,
                 )
-                form.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                form.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(enabled = !form.isSaving, onClick = { onIntent(ChannelIntent.Save) }) {
-                Text(if (form.isSaving) "Salvataggio…" else "Salva")
+                Text(stringResource(if (form.isSaving) R.string.saving else R.string.save))
             }
         },
         dismissButton = {
             TextButton(enabled = !form.isSaving, onClick = { onIntent(ChannelIntent.DismissForm) }) {
-                Text("Annulla")
+                Text(stringResource(R.string.cancel))
             }
         },
     )

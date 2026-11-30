@@ -1,5 +1,6 @@
 package it.linkspockets.presentation.settings
 
+import it.linkspockets.R
 import androidx.lifecycle.viewModelScope
 import it.linkspockets.domain.model.AppTheme
 import it.linkspockets.domain.usecase.ObserveThemeUseCase
@@ -39,7 +40,7 @@ class SettingsViewModel(
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 updateState {
-                    it.copy(isLoading = false, hasLoadError = true, error = "Impossibile leggere il tema. Riprova.")
+                    it.copy(isLoading = false, hasLoadError = true, error = R.string.error_load_theme)
                 }
             }
         }
@@ -55,7 +56,7 @@ class SettingsViewModel(
                 updateState { it.copy(isSaving = false) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                updateState { it.copy(isSaving = false, error = "Impossibile salvare il tema. Riprova.") }
+                updateState { it.copy(isSaving = false, error = R.string.error_save_theme) }
             }
         }
     }

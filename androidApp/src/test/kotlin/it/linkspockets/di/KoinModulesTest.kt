@@ -1,5 +1,7 @@
 package it.linkspockets.di
 
+import it.linkspockets.R
+
 import androidx.lifecycle.ViewModelStore
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
@@ -84,6 +86,16 @@ class KoinModulesTest {
             runCurrent()
             assertFalse(first.state.value.isLoading)
             assertFalse(first.state.value.hasLoadError)
+            val categories = koin.get<it.linkspockets.presentation.category.CategoryViewModel>()
+            store.put("categories", categories)
+            categories.dispatch(it.linkspockets.presentation.category.CategoryIntent.ShowForm)
+            categories.dispatch(it.linkspockets.presentation.category.CategoryIntent.NameChanged(" Dev "))
+            categories.dispatch(it.linkspockets.presentation.category.CategoryIntent.Save)
+            runCurrent()
+            assertFalse(categories.state.value.isLoading)
+            assertFalse(categories.state.value.hasLoadError)
+            assertEquals(listOf(it.linkspockets.domain.model.CategoryEntry("Dev")), categories.state.value.categories)
+            assertNull(categories.state.value.form)
         } finally {
             store.clear()
             application.close()
@@ -150,7 +162,7 @@ class KoinModulesTest {
             viewModel.dispatch(ChannelIntent.UrlChanged("https://example.com"))
             viewModel.dispatch(ChannelIntent.Save)
             runCurrent()
-            assertEquals("Esiste già un canale con questo nome.", viewModel.state.value.form?.error)
+            assertEquals(R.string.error_duplicate_channel, viewModel.state.value.form?.error)
             assertEquals(1, database.canaleQueries.selectAll().executeAsList().size)
         } finally {
             store.clear()
@@ -267,6 +279,7 @@ class KoinModulesTest {
             added += draft
             links.value = listOf(LinkEntry(1, draft.nome, draft.url, draft.canale, draft.categorie))
         }
+        override suspend fun update(id: Long, draft: LinkDraft): Unit = error("Unused")
         override suspend fun delete(id: Long) {
             links.value = links.value.filterNot { it.id == id }
         }

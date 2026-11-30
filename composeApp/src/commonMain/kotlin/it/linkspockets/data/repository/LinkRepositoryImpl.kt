@@ -19,4 +19,6 @@ class LinkRepositoryImpl(private val localDataSource: LinkLocalDataSource) : Lin
     override suspend fun add(draft: LinkDraft) = localDataSource.insert(draft)
 
     override suspend fun delete(id: Long) = localDataSource.delete(id)
+
+    override suspend fun update(id: Long, draft: LinkDraft) = localDataSource.update(id, draft)
 }

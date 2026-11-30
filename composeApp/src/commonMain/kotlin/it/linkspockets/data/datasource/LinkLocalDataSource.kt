@@ -8,4 +8,5 @@ interface LinkLocalDataSource {
     fun observeLinks(): Flow<List<SelectAll>>
     suspend fun insert(draft: LinkDraft)
     suspend fun delete(id: Long)
+    suspend fun update(id: Long, draft: LinkDraft)
 }

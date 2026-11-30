@@ -9,4 +9,6 @@ interface ChannelRepository {
 
     /** Returns false if a channel with the same name already exists. */
     suspend fun add(draft: ChannelDraft): Boolean
+    suspend fun update(id: Long, draft: ChannelDraft): Boolean
+    suspend fun delete(id: Long)
 }
