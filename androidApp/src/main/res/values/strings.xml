@@ -60,6 +60,7 @@
     <string name="theme_dark">Scuro (Dark mode)</string>
     <string name="error_load_theme">Impossibile leggere il tema. Riprova.</string>
     <string name="error_save_theme">Impossibile salvare il tema. Riprova.</string>
+    <string name="copy_link">Copia URL</string>
     <string name="edit_link">Modifica link</string>
     <string name="edit_channel">Modifica canale</string>
     <string name="delete_link">Elimina link</string>
@@ -83,7 +84,7 @@
     <string name="filter_by_category">Filtra per categoria</string>
     <string name="filter_categories_count">Filtri categoria: %1$d selezionati</string>
     <string name="filter_categories_hint">Seleziona una o più categorie. I link devono appartenere ad almeno una delle categorie selezionate.</string>
-    <string name="reset_category_filter">Azzera selezione</string>
+    <string name="reset_category_filter">Reset</string>
     <string name="no_filter_categories">Nessuna categoria disponibile.</string>
     <string name="apply_filters">Applica</string>
     <string name="no_matching_links">Nessun link corrispondente</string>

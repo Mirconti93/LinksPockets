@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -110,6 +111,9 @@ fun LinkScreen(
                                     }
                                     CategoryBadges(link.categorie, categoryColors)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        IconButton(onClick = { onIntent(LinkIntent.CopyLink(link)) }) {
+                                            Icon(painterResource(R.drawable.ic_copy), contentDescription = stringResource(R.string.copy_link))
+                                        }
                                         IconButton(onClick = { onIntent(LinkIntent.EditLink(link)) }) {
                                             Icon(painterResource(R.drawable.ic_edit), contentDescription = stringResource(R.string.edit_link))
                                         }
@@ -181,15 +185,15 @@ private fun AddLinkDialog(state: LinkState, onIntent: (LinkIntent) -> Unit) {
                     modifier = Modifier.fillMaxWidth().toggleable(
                         value = form.draft.isCanale, enabled = !form.isSaving, role = Role.Checkbox,
                         onValueChange = { onIntent(LinkIntent.IsChannelChanged(it)) },
-                    ),
+                  a  ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    androidx.compose.material3.Checkbox(
+                    Checkbox(
                         checked = form.draft.isCanale,
                         onCheckedChange = null,
                         enabled = !form.isSaving,
                     )
-                    Text(stringResource(R.string.is_channel))
+                    Text(modifier = Modifier.padding(horizontal = 4.dp), text = stringResource(R.string.is_channel))
                 }
                 form.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }

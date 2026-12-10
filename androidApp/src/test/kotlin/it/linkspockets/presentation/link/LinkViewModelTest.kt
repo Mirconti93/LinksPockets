@@ -200,6 +200,23 @@ class LinkViewModelTest {
     }
 
     @Test
+    fun copyUrlEmitsExactUrlOnceWithoutChangingState() = runTest(dispatcher) {
+        val viewModel = createViewModel()
+        runCurrent()
+        val initialState = viewModel.state.value
+        val linkToCopy = link.copy(url = "https://example.com/path?q=Kotlin%20Compose&lang=it#section")
+
+        viewModel.onIntent(LinkIntent.CopyLink(linkToCopy))
+        runCurrent()
+
+        assertEquals(LinkEffect.CopyUrl(linkToCopy.url), viewModel.effect.first())
+        assertEquals(initialState, viewModel.state.value)
+        val nextEffect = backgroundScope.async { viewModel.effect.first() }
+        runCurrent()
+        assertFalse(nextEffect.isCompleted)
+    }
+
+    @Test
     fun openUrlIsOneShotAndFailureEmitsSnackbar() = runTest(dispatcher) {
         val viewModel = createViewModel()
         viewModel.onIntent(LinkIntent.OpenLink(link))

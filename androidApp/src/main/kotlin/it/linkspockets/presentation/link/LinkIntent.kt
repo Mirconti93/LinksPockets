@@ -25,6 +25,7 @@ sealed interface LinkIntent {
     data class RequestDeletion(val link: LinkEntry) : LinkIntent
     data object DismissDeletion : LinkIntent
     data object ConfirmDeletion : LinkIntent
+    data class CopyLink(val link: LinkEntry) : LinkIntent
     data class OpenLink(val link: LinkEntry) : LinkIntent
     data object OpenLinkFailed : LinkIntent
 }

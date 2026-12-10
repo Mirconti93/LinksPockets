@@ -72,7 +72,7 @@ internal fun CategoryFilterDialog(state: LinkState, colors: Map<String, Category
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleable(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).toggleable(
                         value = state.onlyChannelsFilterDraft, role = Role.Checkbox,
                         onValueChange = { onIntent(LinkIntent.OnlyChannelsFilterChanged(it)) },
                     ),
@@ -82,11 +82,11 @@ internal fun CategoryFilterDialog(state: LinkState, colors: Map<String, Category
                         checked = state.onlyChannelsFilterDraft,
                         onCheckedChange = null,
                     )
-                    Text(stringResource(R.string.only_channels))
+                    Text(modifier = Modifier.padding(horizontal = 4.dp), text = stringResource(R.string.only_channels))
                 }
                 Text(stringResource(R.string.filter_categories_hint))
                 TextButton(onClick = { onIntent(LinkIntent.ClearCategoryFilterDraft) }) {
-                    Text(stringResource(R.string.reset_category_filter))
+                    Text(stringResource(R.string.reset_category_filter), style = MaterialTheme.typography.labelLarge)
                 }
                 if (state.availableCategories.isEmpty()) {
                     Text(stringResource(R.string.no_filter_categories))

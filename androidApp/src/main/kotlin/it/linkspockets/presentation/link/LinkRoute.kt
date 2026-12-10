@@ -1,5 +1,8 @@
 package it.linkspockets.presentation.link
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +33,10 @@ fun LinkRoute(
             viewModel.effect.collect { effect ->
                 when (effect) {
                     is LinkEffect.ShowSnackbar -> snackbar.showSnackbar(context.getString(effect.message))
+                    is LinkEffect.CopyUrl -> {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("URL", effect.url))
+                    }
                     is LinkEffect.OpenUrl -> {
                         try {
                             uriHandler.openUri(effect.url)

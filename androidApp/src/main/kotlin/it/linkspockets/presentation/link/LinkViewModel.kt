@@ -95,6 +95,7 @@ class LinkViewModel(
                 if (it.isDeleting) it else it.copy(pendingDeletion = null)
             }
             LinkIntent.ConfirmDeletion -> deleteLink()
+            is LinkIntent.CopyLink -> emitEffect(LinkEffect.CopyUrl(intent.link.url))
             is LinkIntent.OpenLink -> emitEffect(LinkEffect.OpenUrl(intent.link.url))
             LinkIntent.OpenLinkFailed -> emitEffect(LinkEffect.ShowSnackbar(R.string.error_open_link))
         }
