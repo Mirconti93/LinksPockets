@@ -20,10 +20,7 @@ import it.linkspockets.domain.usecase.AddLinkUseCase
 import it.linkspockets.domain.usecase.DeleteLinkUseCase
 import it.linkspockets.domain.usecase.ObserveLinksUseCase
 import it.linkspockets.domain.usecase.ValidateLinkUseCase
-import it.linkspockets.presentation.channel.ChannelEffect
 import kotlinx.coroutines.flow.first
-import it.linkspockets.presentation.channel.ChannelIntent
-import it.linkspockets.presentation.channel.ChannelViewModel
 import it.linkspockets.presentation.link.LinkIntent
 import it.linkspockets.presentation.link.LinkViewModel
 import kotlinx.coroutines.CoroutineDispatcher
@@ -136,7 +133,7 @@ class KoinModulesTest {
     }
 
     @Test
-    fun channelFormSavesThroughFullGraphAndReportsDuplicateNames() = runTest(dispatcher) {
+    fun savesChannelFlagThroughFullGraphAndOffersItInSelector() = runTest(dispatcher) {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         val application = databaseTestKoin(driver, module {
             single<CoroutineDispatcher>(databaseDispatcherQualifier) { dispatcher }
@@ -144,78 +141,27 @@ class KoinModulesTest {
         try {
             val database = application.koin.get<LinksDatabase>()
             LinksDatabase.Schema.create(driver)
-            val viewModel = application.koin.get<ChannelViewModel>()
-            store.put("channel", viewModel)
-            viewModel.dispatch(ChannelIntent.ShowForm)
-            viewModel.dispatch(ChannelIntent.NameChanged(" Kotlin "))
-            viewModel.dispatch(ChannelIntent.UrlChanged(" https://kotlinlang.org "))
-            viewModel.dispatch(ChannelIntent.Save)
+            val vm = application.koin.get<LinkViewModel>()
+            store.put("links", vm)
+            vm.dispatch(LinkIntent.ShowAddForm)
+            vm.dispatch(LinkIntent.NameChanged(" Kotlin "))
+            vm.dispatch(LinkIntent.UrlChanged(" https://kotlinlang.org "))
+            vm.dispatch(LinkIntent.IsChannelChanged(true))
+            vm.dispatch(LinkIntent.SaveLink)
             runCurrent()
-            assertNull(viewModel.state.value.form)
-            val channel = database.canaleQueries.selectAll().executeAsOne()
-            assertEquals("Kotlin", channel.nome)
-            assertEquals("https://kotlinlang.org", channel.url)
-            assertNull(channel.categoria)
-
-            viewModel.dispatch(ChannelIntent.ShowForm)
-            viewModel.dispatch(ChannelIntent.NameChanged("Kotlin"))
-            viewModel.dispatch(ChannelIntent.UrlChanged("https://example.com"))
-            viewModel.dispatch(ChannelIntent.Save)
+            assertNull(vm.state.value.form)
+            assertTrue(database.linkQueries.selectAll().executeAsOne().isCanale)
+            assertEquals(listOf("Kotlin"), vm.state.value.channels.map { it.nome })
+            vm.dispatch(LinkIntent.ShowAddForm)
+            vm.dispatch(LinkIntent.NameChanged("Article"))
+            vm.dispatch(LinkIntent.UrlChanged("https://example.com/article"))
+            vm.dispatch(LinkIntent.CategoryChanged("Reading"))
+            vm.dispatch(LinkIntent.ChannelChanged("Kotlin"))
+            vm.dispatch(LinkIntent.SaveLink)
             runCurrent()
-            assertEquals(R.string.error_duplicate_channel, viewModel.state.value.form?.error)
-            assertEquals(1, database.canaleQueries.selectAll().executeAsList().size)
-        } finally {
-            store.clear()
-            application.close()
-        }
-    }
-
-    @Test
-    fun createsChannelFromLinkAndSavesTheLinkWithItsSelection() = runTest(dispatcher) {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        val application = databaseTestKoin(driver, module {
-            single<CoroutineDispatcher>(databaseDispatcherQualifier) { dispatcher }
-        })
-        try {
-            val database = application.koin.get<LinksDatabase>()
-            LinksDatabase.Schema.create(driver)
-            val linkViewModel = application.koin.get<LinkViewModel>()
-            val channelViewModel = application.koin.get<ChannelViewModel>()
-            store.put("links", linkViewModel)
-            store.put("channel", channelViewModel)
-            linkViewModel.dispatch(LinkIntent.ShowAddForm)
-            linkViewModel.dispatch(LinkIntent.NameChanged("Article"))
-            linkViewModel.dispatch(LinkIntent.UrlChanged("https://www.example.com/article?q=1"))
-            linkViewModel.dispatch(LinkIntent.CategoryChanged("Reading"))
-            runCurrent()
-            val draft = linkViewModel.state.value.form?.draft
-
-            channelViewModel.dispatch(ChannelIntent.ShowFormForLink(draft?.url.orEmpty()))
-            runCurrent()
-            assertEquals("www.example.com", channelViewModel.state.value.form?.draft?.nome)
-            assertEquals("https://www.example.com", channelViewModel.state.value.form?.draft?.url)
-            channelViewModel.dispatch(ChannelIntent.DismissForm)
-            runCurrent()
-            assertEquals(draft, linkViewModel.state.value.form?.draft)
-            assertTrue(database.canaleQueries.selectAll().executeAsList().isEmpty())
-
-            channelViewModel.dispatch(ChannelIntent.ShowFormForLink(draft?.url.orEmpty()))
-            channelViewModel.dispatch(ChannelIntent.Save)
-            runCurrent()
-            val saved = channelViewModel.effect.first() as ChannelEffect.Saved
-            assertTrue(saved.forLink)
-            // Same forwarding performed by LinkRoute after the channel is saved.
-            linkViewModel.dispatch(LinkIntent.ChannelChanged(saved.name))
-            runCurrent()
-            assertEquals(listOf(saved.name), linkViewModel.state.value.channels.map { it.nome })
-            assertEquals(draft?.copy(canale = saved.name), linkViewModel.state.value.form?.draft)
-            linkViewModel.dispatch(LinkIntent.SaveLink)
-            runCurrent()
-            val link = database.linkQueries.selectAll().executeAsOne()
-            assertEquals("Article", link.nome)
-            assertEquals("https://www.example.com/article?q=1", link.url)
-            assertEquals("www.example.com", link.canale)
-            assertEquals("Reading", link.categoria)
+            assertEquals("Kotlin", vm.state.value.links.first().canale)
+            assertFalse(vm.state.value.links.first().isCanale)
+            assertEquals(2, vm.state.value.links.size)
         } finally {
             store.clear()
             application.close()

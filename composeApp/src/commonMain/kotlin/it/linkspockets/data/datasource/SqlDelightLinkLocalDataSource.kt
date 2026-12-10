@@ -22,7 +22,7 @@ class SqlDelightLinkLocalDataSource(
     override suspend fun insert(draft: LinkDraft) {
         withContext(dispatcher) {
             queries.transaction {
-                queries.insertLink(draft.nome, draft.url, draft.canale)
+                queries.insertLink(draft.nome, draft.url, draft.canale, draft.isCanale)
                 val id = queries.lastInsertedId().executeAsOne()
                 draft.categorie.forEachIndexed { index, category ->
                     queries.insertCategory(id, category, index.toLong())
@@ -35,7 +35,8 @@ class SqlDelightLinkLocalDataSource(
         withContext(dispatcher) {
             queries.transaction {
                 check(queries.existsById(id).executeAsOne() > 0)
-                queries.updateLink(draft.nome, draft.url, draft.canale, id)
+                queries.renameChannelReferences(if (draft.isCanale) draft.nome else "", id)
+                queries.updateLink(draft.nome, draft.url, draft.canale, draft.isCanale, id)
                 queries.deleteCategories(id)
                 draft.categorie.forEachIndexed { index, category ->
                     queries.insertCategory(id, category, index.toLong())
@@ -48,6 +49,7 @@ class SqlDelightLinkLocalDataSource(
         withContext(dispatcher) {
             queries.transaction {
                 // Explicit cleanup also works with SQLite foreign_keys disabled.
+                queries.renameChannelReferences("", id)
                 queries.deleteCategories(id)
                 queries.deleteById(id)
             }

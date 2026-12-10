@@ -94,7 +94,7 @@ class LinkRepositoryTest {
                 VALUES (42, 'Kotlin', 'https://kotlinlang.org', 'Web', 'Dev')
             """.trimIndent(), 0)
 
-            assertEquals(6L, LinksDatabase.Schema.version)
+            assertEquals(7L, LinksDatabase.Schema.version)
             LinksDatabase.Schema.migrate(driver, 1, LinksDatabase.Schema.version)
 
             val observeLinks = application.koin.get<ObserveLinksUseCase>()
@@ -181,7 +181,7 @@ class LinkRepositoryTest {
                 )
             """.trimIndent(), 0)
             LinksDatabase.Schema.migrate(driver, 2, 3)
-            database.canaleQueries.insertCanale("Web", "https://example.com", "Channel category")
+            driver.execute(null, "INSERT INTO canale(nome, url, categoria) VALUES ('Web', 'https://example.com', 'Channel category')", 0)
             driver.execute(null, """
                 INSERT INTO link(id, nome, url, canale, categoria) VALUES
                 (41, 'First', 'https://example.com/1', 'Web', 'Dev'),
@@ -189,10 +189,10 @@ class LinkRepositoryTest {
             """.trimIndent(), 0)
             LinksDatabase.Schema.migrate(driver, 3, LinksDatabase.Schema.version)
             val links = application.koin.get<ObserveLinksUseCase>()().first()
-            assertEquals(listOf(42L, 41L), links.map { it.id })
-            assertTrue(links.all { it.categorie == listOf("Dev") })
+            assertEquals(listOf(42L, 41L), links.filterNot { it.isCanale }.map { it.id })
+            assertTrue(links.filterNot { it.isCanale }.all { it.categorie == listOf("Dev") })
             assertEquals("Web", links.last().canale)
-            assertEquals("Channel category", database.canaleQueries.selectAll().executeAsOne().categoria)
+            assertEquals(listOf("Channel category"), links.single { it.isCanale }.categorie)
         } finally {
             application.close()
         }

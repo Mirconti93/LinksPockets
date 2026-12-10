@@ -6,4 +6,5 @@ data class LinkEntry(
     val url: String,
     val canale: String,
     val categorie: List<String>,
+    val isCanale: Boolean = false,
 )

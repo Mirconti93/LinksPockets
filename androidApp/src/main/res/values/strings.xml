@@ -8,6 +8,9 @@
     <string name="add_channel">+ Canale</string>
     <string name="add_category">+ Categoria</string>
     <string name="create_channel">+ Nuovo canale</string>
+    <string name="is_channel">È un canale</string>
+    <string name="only_channels">Solo canali</string>
+    <string name="channel_label">Canale</string>
     <string name="new_link">Nuovo link</string>
     <string name="new_channel">Nuovo canale</string>
     <string name="new_category">Nuova categoria</string>

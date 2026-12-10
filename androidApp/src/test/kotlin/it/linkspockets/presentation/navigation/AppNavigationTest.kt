@@ -17,8 +17,8 @@ class AppNavigationTest {
 
     @Test fun tabSwitchingDoesNotAccumulateDuplicateEntries() {
         val state = navigation(AppDestination.Links)
-        repeat(3) { state.navigate(AppDestination.Channels) }
-        assertEquals(listOf(AppDestination.Links, AppDestination.Channels), state.destinations)
+        repeat(3) { state.navigate(AppDestination.Categories) }
+        assertEquals(listOf(AppDestination.Links, AppDestination.Categories), state.destinations)
         state.navigate(AppDestination.Categories)
         assertEquals(listOf(AppDestination.Links, AppDestination.Categories), state.destinations)
         state.goBack()
@@ -36,6 +36,6 @@ class AppNavigationTest {
     @Test fun readsRestoredBackStackAndHasGeneratedSerializableKeys() {
         val state = navigation(AppDestination.Links, AppDestination.Categories)
         assertEquals(AppDestination.Categories, state.currentDestination)
-        assertEquals(3, AppDestination.serializer().descriptor.elementsCount)
+        assertEquals(2, AppDestination.serializer().descriptor.elementsCount)
     }
 }

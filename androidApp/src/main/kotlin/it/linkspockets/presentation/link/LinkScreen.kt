@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,8 +48,6 @@ fun LinkScreen(
     categoryColors: Map<String, CategoryColor>,
     onIntent: (LinkIntent) -> Unit,
     snackbar: SnackbarHostState,
-    onAddChannelFromLink: () -> Unit,
-    isChannelFormOpen: Boolean,
     onOpenSettings: () -> Unit,
 ) {
     Scaffold(
@@ -57,7 +57,7 @@ fun LinkScreen(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     SettingsMenu(
-                        enabled = state.form == null && state.pendingDeletion == null && !isChannelFormOpen && state.categoryFilterDraft == null,
+                        enabled = state.form == null && state.pendingDeletion == null && state.categoryFilterDraft == null,
                         onOpenSettings = onOpenSettings,
                     )
                 },
@@ -104,6 +104,7 @@ fun LinkScreen(
                             ) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(link.nome, style = MaterialTheme.typography.titleMedium)
+                                    if (link.isCanale) Text(stringResource(R.string.channel_label))
                                     if (link.canale.isNotBlank()) {
                                         Text(stringResource(R.string.channel_detail, link.canale))
                                     }
@@ -128,14 +129,16 @@ fun LinkScreen(
     if (state.categoryFilterDraft != null) {
         CategoryFilterDialog(state, categoryColors, onIntent)
     }
-    if (state.form != null && !isChannelFormOpen) {
-        AddLinkDialog(state, onIntent, onAddChannelFromLink)
+    if (state.form != null) {
+        AddLinkDialog(state, onIntent)
     }
     state.pendingDeletion?.let { link ->
         AlertDialog(
             onDismissRequest = { onIntent(LinkIntent.DismissDeletion) },
             title = { Text(stringResource(R.string.delete_link_title)) },
-            text = { Text(link.nome) },
+            text = {
+                Text(if (link.isCanale) stringResource(R.string.delete_channel_message, link.nome) else link.nome)
+            },
             confirmButton = {
                 TextButton(enabled = !state.isDeleting, onClick = { onIntent(LinkIntent.ConfirmDeletion) }) {
                     Text(stringResource(if (state.isDeleting) R.string.deleting else R.string.delete))
@@ -151,7 +154,7 @@ fun LinkScreen(
 }
 
 @Composable
-private fun AddLinkDialog(state: LinkState, onIntent: (LinkIntent) -> Unit, onAddChannel: () -> Unit) {
+private fun AddLinkDialog(state: LinkState, onIntent: (LinkIntent) -> Unit) {
     val form = state.form ?: return
     AlertDialog(
         onDismissRequest = { onIntent(LinkIntent.DismissAddForm) },
@@ -169,11 +172,25 @@ private fun AddLinkDialog(state: LinkState, onIntent: (LinkIntent) -> Unit, onAd
                     form.draft.url, { onIntent(LinkIntent.UrlChanged(it)) },
                     label = { Text(stringResource(R.string.field_url)) }, singleLine = true, enabled = !form.isSaving,
                 )
-                ChannelSelector(state, onIntent, onAddChannel)
+                ChannelSelector(state, onIntent)
                 OutlinedTextField(
                     form.categoriesInput, { onIntent(LinkIntent.CategoryChanged(it)) },
                     label = { Text(stringResource(R.string.field_categories)) }, singleLine = true, enabled = !form.isSaving,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = form.draft.isCanale, enabled = !form.isSaving, role = Role.Checkbox,
+                        onValueChange = { onIntent(LinkIntent.IsChannelChanged(it)) },
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Checkbox(
+                        checked = form.draft.isCanale,
+                        onCheckedChange = null,
+                        enabled = !form.isSaving,
+                    )
+                    Text(stringResource(R.string.is_channel))
+                }
                 form.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }
         },

@@ -1,8 +1,11 @@
+import kotlin.Boolean;
+
 CREATE TABLE link (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL CHECK (length(trim(nome)) > 0),
     url TEXT NOT NULL CHECK (length(trim(url)) > 0),
-    canale TEXT NOT NULL
+    canale TEXT NOT NULL,
+    isCanale INTEGER AS Boolean NOT NULL DEFAULT 0
 );
 
 CREATE TABLE link_categoria (
@@ -27,14 +30,17 @@ deleteCategories:
 DELETE FROM link_categoria WHERE link_id = ?;
 
 insertLink:
-INSERT INTO link(nome, url, canale)
-VALUES (?, ?, ?);
+INSERT INTO link(nome, url, canale, isCanale)
+VALUES (?, ?, ?, ?);
 
 deleteById:
 DELETE FROM link WHERE id = ?;
 
 updateLink:
-UPDATE link SET nome = ?, url = ?, canale = ? WHERE id = ?;
+UPDATE link SET nome = ?, url = ?, canale = ?, isCanale = ? WHERE id = ?;
+
+renameChannelReferences:
+UPDATE link SET canale = ? WHERE canale = (SELECT nome FROM link WHERE id = ? AND isCanale = 1);
 
 existsById:
 SELECT count(*) FROM link WHERE id = ?;

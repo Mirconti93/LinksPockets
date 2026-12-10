@@ -31,6 +31,15 @@ class ValidateLinkUseCaseTest {
     }
 
     @Test
+    fun channelCategoriesAreOptionalButNameAndUrlRemainRequired() {
+        val channel = valid.copy(isCanale = true, categorie = emptyList())
+        assertNull(validateLink(channel))
+        assertEquals(LinkValidationError.EMPTY_NAME, validateLink(channel.copy(nome = " ")))
+        assertEquals(LinkValidationError.INVALID_URL, validateLink(channel.copy(url = "bad")))
+        assertEquals(LinkValidationError.EMPTY_CATEGORY, validateLink(channel.copy(isCanale = false)))
+    }
+
+    @Test
     fun acceptsMissingChannel() {
         assertNull(validateLink(valid.copy(canale = "")))
         assertNull(validateLink(valid.copy(canale = "   ")))

@@ -5,4 +5,5 @@ data class LinkDraft(
     val url: String = "",
     val canale: String = "",
     val categorie: List<String> = emptyList(),
+    val isCanale: Boolean = false,
 )

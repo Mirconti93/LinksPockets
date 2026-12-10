@@ -3,10 +3,6 @@ package it.linkspockets.presentation.link
 import it.linkspockets.R
 
 import androidx.lifecycle.ViewModelStore
-import it.linkspockets.domain.model.ChannelDraft
-import it.linkspockets.domain.model.ChannelEntry
-import it.linkspockets.domain.repository.ChannelRepository
-import it.linkspockets.domain.usecase.ObserveChannelsUseCase
 import it.linkspockets.domain.model.LinkDraft
 import it.linkspockets.domain.model.LinkEntry
 import it.linkspockets.domain.repository.LinkRepository
@@ -43,7 +39,6 @@ class LinkViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val store = ViewModelStore()
     private val repository = FakeLinkRepository()
-    private val channelRepository = FakeChannelRepository()
     private val link = LinkEntry(1, "Kotlin", "https://kotlinlang.org", "Web", listOf("Dev"))
 
     @BeforeTest
@@ -239,11 +234,9 @@ class LinkViewModelTest {
         createViewModel()
         runCurrent()
         assertEquals(1, repository.links.subscriptionCount.value)
-        assertEquals(1, channelRepository.channels.subscriptionCount.value)
         store.clear()
         runCurrent()
         assertEquals(0, repository.links.subscriptionCount.value)
-        assertEquals(0, channelRepository.channels.subscriptionCount.value)
     }
 
     @Test
@@ -260,40 +253,34 @@ class LinkViewModelTest {
     }
 
     @Test
-    fun observesChannelsAndKeepsSelectionWhenTheListUpdates() = runTest(dispatcher) {
-        val viewModel = createViewModel()
-        assertTrue(viewModel.state.value.isLoadingChannels)
+    fun channelsComeOnlyFromFlaggedLinksAndFilterIsAppliedExplicitly() = runTest(dispatcher) {
+        val vm = createViewModel()
+        val channel = link.copy(id = 2, isCanale = true)
+        repository.links.value = listOf(link, channel)
         runCurrent()
-        assertFalse(viewModel.state.value.isLoadingChannels)
-        assertTrue(viewModel.state.value.channels.isEmpty())
-        val channel = ChannelEntry(1, "Kotlin", "https://kotlinlang.org", null)
-        channelRepository.channels.value = listOf(channel)
-        runCurrent()
-        assertEquals(listOf(channel), viewModel.state.value.channels)
-        viewModel.onIntent(LinkIntent.ShowAddForm)
-        viewModel.onIntent(LinkIntent.ChannelChanged(channel.nome))
-        channelRepository.channels.value += ChannelEntry(2, "Example", "https://example.com", null)
-        runCurrent()
-        assertEquals("Kotlin", viewModel.state.value.form?.draft?.canale)
-        viewModel.onIntent(LinkIntent.ChannelChanged(""))
-        assertEquals("", viewModel.state.value.form?.draft?.canale)
-    }
-
-    @Test
-    fun channelLoadFailureAndRetryPreserveDraftAndDoNotDuplicateObservers() = runTest(dispatcher) {
-        channelRepository.failLoad = true
-        val viewModel = createViewModel()
-        fillForm(viewModel)
-        val draft = viewModel.state.value.form?.draft
-        assertTrue(viewModel.state.value.hasChannelLoadError)
-        assertFalse(viewModel.state.value.isLoadingChannels)
-        channelRepository.failLoad = false
-        channelRepository.channels.value = listOf(ChannelEntry(1, "Web", "https://example.com", null))
-        viewModel.onIntent(LinkIntent.RetryChannels)
-        viewModel.onIntent(LinkIntent.RetryChannels)
-        assertFalse(viewModel.state.value.hasChannelLoadError)
-        assertEquals(1, channelRepository.channels.subscriptionCount.value)
-        assertEquals(draft, viewModel.state.value.form?.draft)
+        assertEquals(listOf(channel), vm.state.value.channels)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.OnlyChannelsFilterChanged(true))
+        assertEquals(2, vm.state.value.visibleLinks.size)
+        vm.onIntent(LinkIntent.DismissCategoryFilter)
+        assertFalse(vm.state.value.onlyChannels)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.OnlyChannelsFilterChanged(true))
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        assertEquals(listOf(channel), vm.state.value.visibleLinks)
+        vm.onIntent(LinkIntent.SearchChanged("missing"))
+        assertTrue(vm.state.value.visibleLinks.isEmpty())
+        vm.onIntent(LinkIntent.SearchChanged(""))
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ToggleFilterCategory("Dev"))
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        assertEquals(listOf(channel), vm.state.value.visibleLinks)
+        vm.onIntent(LinkIntent.ShowCategoryFilter)
+        vm.onIntent(LinkIntent.ClearCategoryFilterDraft)
+        vm.onIntent(LinkIntent.ApplyCategoryFilter)
+        assertFalse(vm.state.value.onlyChannels)
+        vm.onIntent(LinkIntent.ClearSearchAndFilters)
+        assertEquals(2, vm.state.value.visibleLinks.size)
     }
 
     // Keep test scenarios readable while exercising the inherited dispatch API.
@@ -471,11 +458,29 @@ class LinkViewModelTest {
         assertEquals(listOf(link), vm.state.value.visibleLinks)
     }
 
+    @Test
+    fun channelFlagSurvivesSaveFailureAndRetry() = runTest(dispatcher) {
+        val vm = createViewModel()
+        fillForm(vm)
+        vm.onIntent(LinkIntent.IsChannelChanged(true))
+        repository.failAdd = true
+        vm.onIntent(LinkIntent.SaveLink)
+        assertEquals(true, vm.state.value.form?.draft?.isCanale)
+        repository.failAdd = false
+        vm.onIntent(LinkIntent.SaveLink)
+        assertNull(vm.state.value.form)
+        assertTrue(repository.added.single().isCanale)
+        vm.onIntent(LinkIntent.EditLink(link.copy(isCanale = true)))
+        assertTrue(vm.state.value.form?.draft?.isCanale == true)
+        vm.onIntent(LinkIntent.IsChannelChanged(false))
+        assertFalse(vm.state.value.form?.draft?.isCanale == true)
+    }
+
     private fun createViewModel(): LinkViewModel {
         val validate = ValidateLinkUseCase()
         val viewModel = LinkViewModel(
             ObserveLinksUseCase(repository), AddLinkUseCase(repository, validate),
-            DeleteLinkUseCase(repository), validate, ObserveChannelsUseCase(channelRepository),
+            DeleteLinkUseCase(repository), validate,
             it.linkspockets.domain.usecase.UpdateLinkUseCase(repository, validate),
         )
         store.put("links", viewModel)
@@ -488,18 +493,6 @@ class LinkViewModelTest {
         viewModel.onIntent(LinkIntent.UrlChanged(" https://kotlinlang.org "))
         viewModel.onIntent(LinkIntent.ChannelChanged(" Web "))
         viewModel.onIntent(LinkIntent.CategoryChanged(" Dev "))
-    }
-
-    private class FakeChannelRepository : ChannelRepository {
-        val channels = MutableStateFlow<List<ChannelEntry>>(emptyList())
-        var failLoad = false
-        override fun observeChannels(): Flow<List<ChannelEntry>> = flow {
-            if (failLoad) error("Channel read failed")
-            emitAll(channels)
-        }
-        override suspend fun add(draft: ChannelDraft): Boolean = true
-        override suspend fun update(id: Long, draft: ChannelDraft): Boolean = error("Unused")
-        override suspend fun delete(id: Long): Unit = error("Unused")
     }
 
     private class FakeLinkRepository : LinkRepository {

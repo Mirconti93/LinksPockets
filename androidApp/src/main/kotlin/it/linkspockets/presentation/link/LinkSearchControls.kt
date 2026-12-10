@@ -50,8 +50,8 @@ internal fun LinkSearchBar(state: LinkState, onIntent: (LinkIntent) -> Unit) {
             enabled = state.form == null && state.pendingDeletion == null && state.categoryFilterDraft == null,
         ) {
             BadgedBox(badge = {
-                if (state.selectedCategories.isNotEmpty()) {
-                    Badge { Text(state.selectedCategories.size.toString()) }
+                if (state.selectedCategories.isNotEmpty() || state.onlyChannels) {
+                    Badge { Text((state.selectedCategories.size + if (state.onlyChannels) 1 else 0).toString()) }
                 }
             }) {
                 Icon(
@@ -71,6 +71,19 @@ internal fun CategoryFilterDialog(state: LinkState, colors: Map<String, Category
         title = { Text(stringResource(R.string.filter_by_category)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = state.onlyChannelsFilterDraft, role = Role.Checkbox,
+                        onValueChange = { onIntent(LinkIntent.OnlyChannelsFilterChanged(it)) },
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = state.onlyChannelsFilterDraft,
+                        onCheckedChange = null,
+                    )
+                    Text(stringResource(R.string.only_channels))
+                }
                 Text(stringResource(R.string.filter_categories_hint))
                 TextButton(onClick = { onIntent(LinkIntent.ClearCategoryFilterDraft) }) {
                     Text(stringResource(R.string.reset_category_filter))

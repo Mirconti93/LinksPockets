@@ -5,10 +5,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,11 +18,11 @@ import it.linkspockets.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChannelSelector(state: LinkState, onIntent: (LinkIntent) -> Unit, onCreate: () -> Unit) {
+fun ChannelSelector(state: LinkState, onIntent: (LinkIntent) -> Unit) {
     val form = state.form ?: return
     var expanded by remember { mutableStateOf(false) }
     val noChannel = stringResource(R.string.no_channel)
-    val enabled = !form.isSaving && !state.isLoadingChannels && !state.hasChannelLoadError
+    val enabled = !form.isSaving && !state.isLoading && !state.hasLoadError
     ExposedDropdownMenuBox(
         expanded = expanded && enabled,
         onExpandedChange = { expanded = it && enabled },
@@ -46,7 +44,7 @@ fun ChannelSelector(state: LinkState, onIntent: (LinkIntent) -> Unit, onCreate: 
                     expanded = false
                 },
             )
-            state.channels.forEach { channel ->
+            state.channels.filter { it.id != form.editingId }.forEach { channel ->
                 DropdownMenuItem(
                     text = { Text(channel.nome) },
                     onClick = {
@@ -57,15 +55,5 @@ fun ChannelSelector(state: LinkState, onIntent: (LinkIntent) -> Unit, onCreate: 
             }
         }
     }
-    when {
-        state.isLoadingChannels -> Text(stringResource(R.string.loading_channels))
-        state.hasChannelLoadError -> {
-            Text(stringResource(R.string.error_load_channels), color = MaterialTheme.colorScheme.error)
-            TextButton(enabled = !form.isSaving, onClick = { onIntent(LinkIntent.RetryChannels) }) {
-                Text(stringResource(R.string.retry_channels))
-            }
-        }
-        state.channels.isEmpty() -> Text(stringResource(R.string.empty_channels))
-    }
-    TextButton(enabled = !form.isSaving, onClick = onCreate) { Text(stringResource(R.string.create_channel)) }
+    if (state.channels.isEmpty()) Text(stringResource(R.string.empty_channels))
 }

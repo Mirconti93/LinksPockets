@@ -6,7 +6,6 @@ import it.linkspockets.domain.model.InvalidLinkException
 import it.linkspockets.domain.model.LinkDraft
 import it.linkspockets.domain.usecase.AddLinkUseCase
 import it.linkspockets.domain.usecase.DeleteLinkUseCase
-import it.linkspockets.domain.usecase.ObserveChannelsUseCase
 import it.linkspockets.domain.usecase.ObserveLinksUseCase
 import it.linkspockets.domain.usecase.ValidateLinkUseCase
 import it.linkspockets.presentation.BaseEffectViewModel
@@ -20,15 +19,12 @@ class LinkViewModel(
     private val addLinkUseCase: AddLinkUseCase,
     private val deleteLinkUseCase: DeleteLinkUseCase,
     private val validateLinkUseCase: ValidateLinkUseCase,
-    private val observeChannelsUseCase: ObserveChannelsUseCase,
     private val updateLinkUseCase: it.linkspockets.domain.usecase.UpdateLinkUseCase,
 ) : BaseEffectViewModel<LinkIntent, LinkState, LinkEffect>(LinkState()) {
     private var observationJob: Job? = null
-    private var channelObservationJob: Job? = null
 
     init {
         observeLinks()
-        observeChannels()
     }
 
     override suspend fun onAction(intent: LinkIntent) {
@@ -36,11 +32,11 @@ class LinkViewModel(
             is LinkIntent.SearchChanged -> updateState { it.copy(searchQuery = intent.value) }
             is LinkIntent.FilterByCategory -> updateState {
                 // A catalog category may have no links yet; keep its filter active anyway.
-                it.copy(searchQuery = "", selectedCategories = setOf(intent.category), categoryFilterDraft = null)
+                it.copy(searchQuery = "", selectedCategories = setOf(intent.category), onlyChannels = false, categoryFilterDraft = null)
             }
             LinkIntent.ShowCategoryFilter -> updateState {
                 if (it.form != null || it.pendingDeletion != null || it.categoryFilterDraft != null) it
-                else it.copy(categoryFilterDraft = it.selectedCategories)
+                else it.copy(categoryFilterDraft = it.selectedCategories, onlyChannelsFilterDraft = it.onlyChannels)
             }
             is LinkIntent.ToggleFilterCategory -> updateState {
                 val draft = it.categoryFilterDraft
@@ -49,17 +45,16 @@ class LinkViewModel(
             }
             LinkIntent.ApplyCategoryFilter -> updateState {
                 val draft = it.categoryFilterDraft
-                if (draft == null) it else it.copy(selectedCategories = draft, categoryFilterDraft = null)
+                if (draft == null) it else it.copy(selectedCategories = draft, onlyChannels = it.onlyChannelsFilterDraft, categoryFilterDraft = null)
             }
             LinkIntent.DismissCategoryFilter -> updateState { it.copy(categoryFilterDraft = null) }
             LinkIntent.ClearCategoryFilterDraft -> updateState {
-                if (it.categoryFilterDraft == null) it else it.copy(categoryFilterDraft = emptySet())
+                if (it.categoryFilterDraft == null) it else it.copy(categoryFilterDraft = emptySet(), onlyChannelsFilterDraft = false)
             }
             LinkIntent.ClearSearchAndFilters -> updateState {
-                it.copy(searchQuery = "", selectedCategories = emptySet(), categoryFilterDraft = null)
+                it.copy(searchQuery = "", selectedCategories = emptySet(), onlyChannels = false, categoryFilterDraft = null)
             }
             LinkIntent.RetryLoad -> observeLinks()
-            LinkIntent.RetryChannels -> observeChannels()
             LinkIntent.ShowAddForm -> updateState {
                 if (it.form != null || it.pendingDeletion != null || it.categoryFilterDraft != null) it
                 else it.copy(form = LinkFormState())
@@ -68,7 +63,7 @@ class LinkViewModel(
                 if (it.form != null || it.pendingDeletion != null || it.categoryFilterDraft != null) it
                 else it.copy(form = LinkFormState(
                     editingId = intent.link.id,
-                    draft = LinkDraft(intent.link.nome, intent.link.url, intent.link.canale, intent.link.categorie),
+                    draft = LinkDraft(intent.link.nome, intent.link.url, intent.link.canale, intent.link.categorie, intent.link.isCanale),
                     categoriesInput = intent.link.categorie.joinToString(", "),
                 ))
             }
@@ -86,6 +81,10 @@ class LinkViewModel(
                     draft = form.draft.copy(categorie = intent.value.split(',')),
                     error = null,
                 ))
+            }
+            is LinkIntent.IsChannelChanged -> updateDraft { copy(isCanale = intent.value) }
+            is LinkIntent.OnlyChannelsFilterChanged -> updateState {
+                if (it.categoryFilterDraft == null) it else it.copy(onlyChannelsFilterDraft = intent.value)
             }
             LinkIntent.SaveLink -> saveLink()
             is LinkIntent.RequestDeletion -> updateState {
@@ -116,21 +115,6 @@ class LinkViewModel(
         }
     }
 
-    private fun observeChannels() {
-        channelObservationJob?.cancel()
-        updateState { it.copy(isLoadingChannels = true, hasChannelLoadError = false) }
-        channelObservationJob = viewModelScope.launch {
-            try {
-                observeChannelsUseCase().collect { channels ->
-                    updateState { it.copy(channels = channels, isLoadingChannels = false, hasChannelLoadError = false) }
-                }
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                updateState { it.copy(isLoadingChannels = false, hasChannelLoadError = true) }
-            }
-        }
-    }
-
     private fun updateDraft(transform: LinkDraft.() -> LinkDraft) {
         updateState { current ->
             val form = current.form
@@ -152,12 +136,15 @@ class LinkViewModel(
         viewModelScope.launch {
             try {
                 val id = form.editingId
-                if (id == null) addLinkUseCase(form.draft) else updateLinkUseCase(id, form.draft)
+                if (id != null) updateLinkUseCase(id, form.draft)
+                else addLinkUseCase(form.draft)
                 updateState { it.copy(form = null) }
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
-                val message = if (error is InvalidLinkException) error.error.toMessage()
-                else R.string.error_save_link
+                val message = when (error) {
+                    is InvalidLinkException -> error.error.toMessage()
+                    else -> R.string.error_save_link
+                }
                 updateState { it.copy(form = form.copy(isSaving = false, error = message)) }
             }
         }

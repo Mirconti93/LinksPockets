@@ -12,7 +12,6 @@ sealed interface LinkIntent {
     data object ClearCategoryFilterDraft : LinkIntent
     data object ClearSearchAndFilters : LinkIntent
     data object RetryLoad : LinkIntent
-    data object RetryChannels : LinkIntent
     data object ShowAddForm : LinkIntent
     data class EditLink(val link: LinkEntry) : LinkIntent
     data object DismissAddForm : LinkIntent
@@ -20,6 +19,8 @@ sealed interface LinkIntent {
     data class UrlChanged(val value: String) : LinkIntent
     data class ChannelChanged(val value: String) : LinkIntent
     data class CategoryChanged(val value: String) : LinkIntent
+    data class IsChannelChanged(val value: Boolean) : LinkIntent
+    data class OnlyChannelsFilterChanged(val value: Boolean) : LinkIntent
     data object SaveLink : LinkIntent
     data class RequestDeletion(val link: LinkEntry) : LinkIntent
     data object DismissDeletion : LinkIntent

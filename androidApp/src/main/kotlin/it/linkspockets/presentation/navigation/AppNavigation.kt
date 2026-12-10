@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class AppDestination : NavKey {
-    Links, Channels, Categories,
+    Links, Categories,
 }
 
 /** Top-level tabs share Links as their Back destination, without accumulating duplicates. */

@@ -9,4 +9,5 @@ internal fun SelectAll.toDomain(categories: List<String>): LinkEntry = LinkEntry
     url = url,
     canale = canale,
     categorie = categories,
+    isCanale = isCanale,
 )
