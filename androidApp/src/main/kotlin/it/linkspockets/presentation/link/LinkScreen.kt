@@ -185,7 +185,7 @@ private fun AddLinkDialog(state: LinkState, onIntent: (LinkIntent) -> Unit) {
                     modifier = Modifier.fillMaxWidth().toggleable(
                         value = form.draft.isCanale, enabled = !form.isSaving, role = Role.Checkbox,
                         onValueChange = { onIntent(LinkIntent.IsChannelChanged(it)) },
-                  a  ),
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
